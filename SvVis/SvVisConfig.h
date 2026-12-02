@@ -4,10 +4,10 @@ Com:  COM3 500000
 
 // Kanal Namen
 ChannelNames:
-	Ist
-	Soll
-	Motor
-	Enc
+	Encoder
+	Speed
+	angle
+	stop_reason
 
 F_SAMPLE: 300
 
@@ -18,8 +18,8 @@ BarScale: -500 500
 
 // Graphen ( Kurven )
 Graphs:
-	Ist   Y1
-	Soll  Y1
-	Motor Y2
 	Enc   Y1
+	Speed  Y1
+	angle Y2
+	stop_reason   Y1
 end

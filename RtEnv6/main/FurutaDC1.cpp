@@ -9,14 +9,14 @@
 
 SvProtocol3 ua0;
 
-FurutaController balC(0.5E-2, 2E-1, 0, 0, "BalC");
+FurutaController balC(5E-2, 0.5E-4, 5E-3, 0, "BalC");
 
 constexpr int ACC_AXIS = x_idx;
 constexpr int GYRO_AXIS = y_idx;
 constexpr bool MOTOR_INV = false;
 
-constexpr int MAX_ENC_TICKS = 85;
-constexpr int MIN_ENC_TICKS = -85;
+constexpr int MAX_ENC_TICKS = 86;
+constexpr int MIN_ENC_TICKS = -86;
 
 volatile int stop_reason = 0;
 
@@ -58,12 +58,15 @@ void CommandLoop()
     }
     if (cmd == 3)
     {
-      encL.cnt = 0;
+      encL.resetCnt();
       ua0.SvMessage("Reset Enc");
     }
     if (cmd == 4)
     {
-      balC.on = ua0.ReadI16();
+      int on = ua0.ReadI16();
+      if (on)
+        balC.satCnt = 0;
+      balC.on = on;
       if (!balC.on)
       {
         vTaskDelay(2);
@@ -101,7 +104,7 @@ void CommandLoop()
     if (cmd == 10)
     {
       balC.angleOffs = -kalm.complAngle;
-      encL.cnt = 0;
+      encL.resetCnt();
       balC.demPos = 0;
       ua0.SvPrintf("Nullpunkt Offs: %1.1f", balC.angleOffs);
     }
@@ -117,7 +120,6 @@ void CommandLoop()
 
 extern "C" void RPM_Task(void *arg)
 {
-  encL.CalcFilt2();
   // if (encL.cnt > MAX_ENC_TICKS || encL.cnt < MIN_ENC_TICKS)
   //   motL.setPow(0.0f);
   // stop_reason = 1;
@@ -129,12 +131,15 @@ extern "C" void RglTask(void *arg)
   if (calFlag)
     return;
 
+  encL.CalcSpeed();
+
   mpu.getAccel();
   mpu.getGyro();
   imuAcc.CalcFilt(ACC_AXIS);
   kalm.CalcFilter(imuAcc.getFilt2(ACC_AXIS), imuGyro.getVal(GYRO_AXIS));
 
-  if (encL.cnt > MAX_ENC_TICKS || encL.cnt < MIN_ENC_TICKS)
+  int pos = encL.getCnt();
+  if (pos > MAX_ENC_TICKS || pos < MIN_ENC_TICKS)
   {
     if (balC.on)
       stop_reason = 1;      
@@ -145,7 +150,7 @@ extern "C" void RglTask(void *arg)
   if (!balC.on)
     return;
 
-  balC.CalcOneStep(kalm.complAngle, encL.getFrequF(), encL.cnt);
+  balC.CalcOneStep(kalm.complAngle, imuGyro.getVal(GYRO_AXIS), encL.getSpeed(), pos);
 
   if (std::fabs(kalm.complAngle + balC.angleOffs) < 600.0f)
   {
@@ -164,10 +169,12 @@ void DoDisplay()
   if (ua0.acqON)
   {
     ua0.LockOStream();
-    ua0.WriteSvI16(1, encL.cnt);
-    ua0.WriteSvF(2, encL.getFrequ());
+    ua0.WriteSvI16(1, encL.getCnt());
+    ua0.WriteSvF(2, encL.getSpeed());
     ua0.WriteSvI16(3, kalm.complAngle);
-    ua0.WriteSvI16(4, stop_reason);   // Reason for Stopping 2 Enc max 3 Angle max
+    ua0.WriteSvI16(4, stop_reason); 
+    ua0.WriteSvI16(5, balC.satCnt);
+    ua0.WriteSvF(6, balC.pow); 
     ua0.Flush();
     ua0.UnlockOStream();
   }
